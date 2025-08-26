@@ -1,0 +1,588 @@
+---
+title: "Estadística Espacial-Datos en Áreas"
+abstract: |  
+    Trabajo 2
+subtitle: "Más allá de los mapas está la historia. La estadística espacial te ayuda a contar la tuya a través de los datos."
+title-block-banner: true
+title-slide-style: pandoc
+author:
+  - name: Carmen Daniela Zabaleta Cardeño
+    email: czabaleta@unal.edu.co
+  - name: Juan Gabriel Carvajal Negrete
+    email: jucarvajaln@unal.edu.co
+institute: "Departamento de Estadística - UNALMED"  
+date-modified: last-modified
+date: "`r Sys.Date()`"
+format: 
+  html:
+    theme: # Tema del documento
+      light: minimal
+    dependencias:
+      - d3
+      - leaflet  
+    #self-contained: true # HTNLM independiente  
+    anchor-sections: false # sombolo allado de titulos 
+    smooth-scroll: true # desplazamineto suave
+    toc: true # opciones tabla de contenido 
+    toc-location: left
+    toc-title: "Tabla De Contenido"
+    #toc-expand: false # Tabla flotante
+    code-fold: show # Opciones para el codigo
+    code-overflow: scroll # Desbordaminto de codigo
+    code-tools: 
+      source: false
+      toggle: true
+    highlight-style: a11y # Opciones de colore de codigo
+    code-block-bg: "#fbfcfc"
+    code-block-border-left: "#31BAE9"
+    code-copy: hover
+  pdf: default    # otro formato
+lang: es  # Lenguaje 
+lightbox: true # vista de imagenes al dar click
+df-print: kable # salida de tablas 
+#editor_options: 
+  #chunk_output_type: console # Mostrar saldias de graficas en plots
+execute: # Opciones de chunk
+  comment: false
+  fig-aling: center
+  error: true
+---
+
+# Librerías
+
+En esta sección se cargan las librerías necesarias para el análisis espacial:
+
+```{r, warning=FALSE, message=FALSE}
+library(ggplot2)
+library(geoR)
+library(leaflet)
+library(magrittr)
+library(sm)
+library(sf)
+library(sp)
+library(spatstat)
+library(tidyverse)
+library(tmap)
+library(tmaptools)
+library(spatstat)
+library(spdep)
+library(gstat)
+library(spatialreg)
+library(readxl)
+library(plotly)
+```
+
+# Lectura de los datos
+
+```{r, message=FALSE}
+# Lectura de los datos
+datos_IPM <- st_read("datos_IPM.geojson")
+head(datos_IPM)
+```
+
+## Contextualización
+
+La base de datos contiene 125 observaciones, estas corresponden al valor del indicador **Porcentaje de personas pobres multidimensionalmente** de los municipios de Antioquia.
+
+### Porcentaje de hogares pobres multidimensionalmente - Índice multidimensional de pobreza de Oxford.
+
+El índice de Pobreza Multidimensional (IPM), desarrollado por el Oxford Poverty & Human Development Initiative (OPHI), es un indicador que refleja el grado de privación de las personas en un conjunto de dimensiones.
+
+El IPM fue adaptado por el Departamento Nacional de Planeación de la gobernación de Antioquia con base en la metodología de Alkire y Foster (2007), cuyas principales ventajas radican en:
+
+a.  No sólo es un indicador de incidencia sino de brecha y severidad; sin embargo, eestos datos son únicamente del cálculo de la incidencia.
+
+b.  Cumple con las propiedades axiomáticas deseables en una medida de pobreza establecidas por Amartya Sen (1976, 1979).
+
+c.  Permite hacer un seguimiento de política pública puesto que la definición de las variables determina el responsable de su cumplimiento.
+
+d.  Se constituye en un instrumento que permite la focalización de la política en grupos poblaciones con múltiples carencias, exaltando su utilidad en la medida en que permite suplir las carencias a las que se enfrentan los más necesitados.
+
+La versión colombiana del IPM establece como unidad de análisis el hogar y una equiponderancia, tanto de las cinco dimensiones, como de las variables al interior de éstas.
+
+La elección de las variables estuvo ligada a su disposición en la Encuesta de Calidad de Vida (ECV) de 2023 y a su relación directa con la política social del Gobierno Nacional, entre otras.
+
+La tasa de recuento, o tasa de incidencia de la pobreza multidimensional, está definida por:
+
+$$H=\frac{q}{n}$$
+
+Donde,
+
+q= Número de personas multidimensionalmente pobres en el territorio.
+
+n= Número total de personas en el territorio.
+
+Las dimensiones del indicador son las siguientes:
+
+<img src="Indice_IPM.jpg" alt="Dimensiones del indicador" width="500"/>
+
+## Pregunta de investigación
+
+::: {.callout-important appearance="minimal"}
+¿Existen patrones espaciales significativos en la distribución del porcentaje de hogares pobres en diferentes municipios de Antioquia?
+:::
+
+## Mapa Choropleth Interactivo
+
+Se crea un mapa interactivo utilizando leaflet:
+
+```{r}
+# Asegurarse de que la geometría es válida
+datos_IPM <- st_make_valid(datos_IPM)
+# Paleta de colores manual 
+colores <- c("#FFFF00","#008B00",  "#551A8B")
+mypalette <- colorNumeric(
+  palette = colorRampPalette(colores)(100),
+  domain = datos_IPM$Valor_tot,
+  na.color = "#808080"  # Gris para valores NA
+)
+
+# Crear el mapa
+leaflet(data = datos_IPM) %>%
+  addTiles() %>%
+  addPolygons(
+    fillColor = ~mypalette(Valor_tot),
+    fillOpacity = 0.8,
+    color = "white",
+    weight = 1,
+    popup = ~paste("NOMBRE: ", nombre_mpi, "<br>Porcentaje de hogares pobres: ", round(Valor_tot, 2), "%"),
+    highlight = highlightOptions(
+      weight = 5,
+      color = "#666",
+      fillOpacity = 0.9,
+      bringToFront = TRUE
+    )
+  ) %>%
+  addLegend(
+    title = "Porcentaje de Hogares Pobres",
+    pal = mypalette,
+    values = ~Valor_tot,
+    opacity = 0.9,
+    labFormat = labelFormat(suffix = "%", transform = function(x) round(x, 1))
+  ) %>%
+  addProviderTiles(providers$Stamen.Toner)
+```
+
+En el gráfico, las zonas moradas indican alto número en el porcentaje de hogares pobres en el municipio, mientras que las amarillas indican menor número en el porcentaje de hogares pobres.
+
+## Validación de Polígonos
+
+Verificación de la validez de los polígonos:
+
+```{r}
+st_is_valid(datos_IPM$geometry) %>% summary() #polígonos validos.
+```
+
+## Visualización de Centroides
+
+Visualización de los centroides sobre los polígonos, estos representan el centro geométrico o "centro de masa" de cada municipio.
+
+```{r}
+# Asegurar que la geometria si corresponde a un área
+geometria <- st_make_valid(datos_IPM$geometry) 
+
+centros<-st_centroid(geometria)
+ggplot() +
+  geom_sf(data = geometria, fill="#98FB98") +
+  geom_sf(data = centros, color = "black")+
+  theme_bw()
+```
+
+## Análisis de Vecindad
+
+### Creación de Matriz de Vecindad (Grafo)
+
+Se crea y visualiza la matriz de vecindad, la cual es fundamental para realizar análisis de autocorrelación espacial. La matriz define qué municipios son vecinos entre sí, lo que permite medir cómo el porcentaje de hogares pobres en un municipio está relacionado con el de sus municipios vecinos.
+
+```{r}
+#sf_use_s2(FALSE) #para que no use geometría esférica por lo que necesita el poly2nb
+matriz <-poly2nb(geometria) #objeto nb
+matriz #matriz de vecindad
+```
+
+## Grafo de conectividad y pesos espaciales
+
+```{r}
+ColData1 <- datos_IPM$Valor_tot  #Variable respuesta
+coords1 = sf::st_coordinates(centros) # coordenadas de los centroides
+col_nb1 = matriz
+class(col_nb1) # mirar la clase de col_nb
+```
+
+### Visualización de Vecindad
+
+Graficar los bordes de la vecindad (grafo):
+
+```{r}
+col_nb1_sf = spdep::nb2lines(col_nb1,
+                           coords=coords1,
+                            proj4string="WGS84",
+                            as_sf=T)
+
+#grafico
+ggplot() +
+  geom_sf(data = geometria, fill="#98FB98")+
+  geom_sf(data = col_nb1_sf, col = "purple", lwd = 0.8)+
+  theme_bw()
+```
+
+La matriz de vecindad creada tiene 125 municipios y 690 conexiones no nulas, lo que indica una estructura espacial donde cada municipio tiene, en promedio, 5.52 vecinos. Este tipo de análisis es crucial para identificar patrones de agrupación espacial, ya que permite definir cómo se comportan espacialmente las variables de interés, en este caso, el porcentaje de hogares en pobreza multidimensional. La representación de esta vecindad es el primer paso para aplicar métodos como la autocorrelación espacial o el análisis de clústeres, proporcionando un contexto de vecindad que servirá de base para explorar la dependencia espacial entre los municipios.
+
+### Cálculo de Pesos de Vecindad
+
+Calculo de los pesos de vecindad con el estilo reina:
+
+```{r}
+pesos <- nb2listw(matriz, style = "W") #W pesos estilo reina
+#“W”, “B”, “C”, “U”, “minmax” y “S” 
+print(pesos)
+```
+
+::: callout-note
+En el cálculo de **pesos de vecindad** con el **estilo Reina**, cada municipio se conecta con sus vecinos inmediatos en función de los límites que comparten. El estilo Reina permite que un municipio sea considerado vecino si comparte al menos un vértice o borde con otro, lo que genera una estructura de pesos más densa y flexible que otros métodos como el estilo Rook, que solo considera las áreas que comparten bordes.
+:::
+
+El cálculo de estos pesos es crucial para los análisis de autocorrelación espacial, ya que determina la intensidad de la relación entre los municipios vecinos. En este caso, se utiliza el estilo Reina para asignar valores de peso que reflejan cómo el porcentaje de hogares pobres en un municipio está influenciado por los municipios circundantes.
+
+Estos pesos luego se aplican en pruebas como el **I de Moran**, para cuantificar la dependencia espacial y en otros análisis de clústeres locales (LISA), permitiendo detectar patrones de concentración o dispersión de la pobreza.
+
+## Autocorrelación Espacial (I de Moran)
+
+Se realiza la prueba de Moran para verificar la autocorrelación espacial
+
+Prueba de hipótesis:
+
+$$H_0: \text{No existe autocorrelación espacial} ~~vs.~~ H_1: \text{Existe autocorrelación espacial}$$
+
+```{r}
+moran.test(datos_IPM$Valor_tot, pesos)
+```
+
+El **test de Moran** aplicado al porcentaje de hogares pobres en los municipios de Antioquia indica una **autocorrelación espacial positiva** ya que **Moran I statistic = 0.4259** esto indica que los municipios con altos porcentajes de hogares pobres tienden a estar rodeados de municipios con porcentajes similares, lo que sugiere la existencia de clústeres espaciales de pobreza. Además, el p-valor extremadamente bajo (prácticamente 0) da indicios de que esta autocorrelación espacial es altamente significativa.
+
+En consecuencia, se rechaza la hipótesis nula de ausencia de autocorrelación espacial, confirmando que la distribución de la pobreza no es aleatoria, sino que sigue un patrón espacial claro.
+
+### Gráfico I de Moran
+
+```{r}
+mp <- moran.plot(datos_IPM$Valor_tot, listw = pesos, labels = as.character(datos_IPM$nombre_mpi), pch = 19, quiet=F)
+```
+
+Este gráfico de Moran nos permite empezar a conectar la idea de estadísticos globales y locales. Además, como es una guía para reconocer el tipo de autocorrelación con la que estamos tratando, podemos confirmar la autocorrelación positiva arrojada por el test, ya que la pendiente de recta es positiva.
+
+#### Gráfico alternativo con ggplot2
+
+```{r}
+ggplot(mp, aes(x = x, y = wx)) + 
+  geom_point(shape = 1) + 
+  geom_smooth(formula = y ~ x, method = "lm") + 
+  geom_hline(yintercept = mean(mp$wx), lty = 2) + 
+  geom_vline(xintercept = mean(mp$x), lty = 2) + 
+  geom_point(data = mp[mp$is_inf,], aes(x = x, y = wx), shape = 9) +
+  geom_text(data = mp[mp$is_inf,], aes(x = x, y = wx, label = labels, vjust = 1.5)) +
+  theme_minimal() + 
+  xlab("Porcentaje de hogares pobres") + 
+  ylab("Spatially lagged")
+```
+
+-   **High-High (Alto-Alto)**: El primer cuadrante indica que estas áreas representan la presencia de valores altos rodeados por otros valores altos. Es decir, indica que municipios donde el porcentaje de hogares pobres es alto tienden a estar cerca de otros municipios con porcentajes de pobreza alto.
+
+-   **Low-Low (Bajo-Bajo)**: Tercer cuadrante indica que estas áreas representan la presencia de valores bajos rodeados por otros valores bajos. Es decir, podría indicar una región donde los porcentajes de hogares pobres bajos tienden a estar cerca de otras áreas con porcentajes de hogares pobres bajos.
+
+-   **High-Low (Alto-Bajo)** y **Low-High (Bajo-Alto)**: Segundo y cuarto cuadrante estas áreas indican una combinación de valores altos rodeados por valores bajos o viceversa..
+
+### Gráfico de LISA (Local Indicators of Spatial **Autocorrelation**)
+
+Visualización del gráfico LISA:
+
+```{r}
+lisa <- localmoran(datos_IPM$Valor_tot, pesos)
+# Define los colores para las categorías
+colores <- c("Low-Low" = "blue", "High-Low" = "green", "Low-High" = "yellow", "High-High" = "red")
+
+# Crea un mapa de clusters espaciales con etiquetas
+plot(datos_IPM[,3], col = ifelse(lisa[,1] > 0 & lisa[,5] < 0.05, colores[attr(lisa,"quadr")$mean], "gray"))
+legend("bottomright", legend = names(colores), fill = colores, cex = 0.8)
+```
+
+Este gráfico permite identificar agrupaciones locales de municipios según su porcentaje de pobreza multidimensional en Antioquia, destacando patrones espaciales específicos que no son evidentes en un análisis global.
+
+**High-High (rojo):** Estos municipios tienen un porcentaje de hogares pobres alto y están rodeados por municipios que también tienen un alto porcentaje de pobreza. Estas zonas forman clústeres donde la pobreza está fuertemente concentrada. Las intervenciones en estas áreas deben ser prioritarias, ya que enfrentan desafíos significativos en términos de bienestar social.
+
+**Low-Low (azul):** Municipios en azul tienen un bajo porcentaje de hogares pobres y están rodeados por municipios con características similares. Estas zonas tienen mejores condiciones socioeconómicas.
+
+Por lo tanto, las áreas coloreadas (cualquiera que no sea gris) indican que la variable de interés exhibe algún tipo de agrupación espacial en esas áreas.
+
+```{r}
+tmap_mode("plot")
+datos_IPM$lmI <- lisa[,"Ii"] # local Moran's I
+datos_IPM$lmZ <- lisa[,"Z.Ii"] # z-scores
+# p-values corresponding to alternative greater
+datos_IPM$lmp <- lisa[,"Pr(z != E(Ii))"]
+
+p1 <-tm_shape(datos_IPM) +
+  tm_polygons(col = "Valor_tot",
+              title = "Variable", style ="quantile")+
+  tm_layout(legend.outside = TRUE)
+
+p2 <- tm_shape(datos_IPM) +
+  tm_polygons(col = "lmI", title = "Local Moran's I",
+              style = "quantile", palette = "-RdYlBu", midpoint = 0) +
+  tm_layout(legend.outside = TRUE)
+
+p3 <-tm_shape(datos_IPM) +
+  tm_polygons(col = "lmZ", title = "Z-score",
+              breaks = c(-Inf, 1.65, Inf), palette = "-RdYlBu", midpoint = 0) +
+  tm_layout(legend.outside = TRUE)
+
+p4 <- tm_shape(datos_IPM) +
+  tm_polygons(col = "lmp", title = "p-value",
+              breaks = c(-Inf, 0.05, Inf)) +
+  tm_layout(legend.outside = TRUE)
+
+tmap_arrange(p1,p2,p3,p4)
+
+```
+
+Prueba de dos colas, estamos testeando la siguiente prueba de hipótesis:
+
+$$H_0: \text{No existe autocorrelación espacial} ~~vs.~~ H_1: \text{Existe autocorrelación espacial positiva o negativa}$$
+
+En este test de dos colas, Valores del Z-score menores a -1.96 indican autocorrelación espacial negativa, y valores del z-score mayores a 1.96 indican autocorrelación espacial positiva.
+
+Áreas con un valor-p menor a 0.05(o con z-score mayor a qnorm(0.95)=1.65) corresponden a áreas en las que se rechaza la hipótesis nula y se concluiría que representan autocorrelación espacial positiva.
+
+-   Lista de Valores p
+
+```{r}
+library(kableExtra)
+library(DT)
+
+tabla <- datos_IPM %>%
+  select(nombre_mpi, lmp) %>%
+  st_drop_geometry() %>%
+  mutate(Valor.P = round(lmp, 4)) %>%
+  arrange(lmp) %>% 
+  select(-lmp)   # Extraer valores P
+
+tabla %>%
+  datatable(
+    options = list(
+      dom = 'tB<"clear">lfrtip',
+      searching = TRUE
+    )
+  ) %>% print()
+```
+
+## Modelamiento
+
+### Modelamiento SAR
+
+**Ecuación del modelo**:
+
+$$Y=\rho WY+X\beta+ε$$
+
+-   $Y$ es un vector de variables dependientes.
+
+-   $\rho$ es el parámetro de autocorrelación espacial.
+
+-   $W$ es una matriz de pesos espaciales que captura la relación de vecindad entre las observaciones.
+
+-   $X$ es una matriz de variables independientes.
+
+-   $\beta$ es un vector de coeficientes para las variables independientes.
+
+-   $ε$ es un término de error.
+
+#### Modelo con intercepto
+
+```{r, warning=FALSE, message=FALSE}
+# Ajustar modelo SAR con spautolm
+modelo_sar <- spautolm(Valor_tot ~ 1, listw = pesos, data = datos_IPM, family = "SAR")
+
+# Ver resumen del modelo
+summary(modelo_sar)
+```
+
+El modelo de regresión espacial autorregresiva (SAR) muestra residuos que oscilan entre -11.156 y 19.024, esto indica que el modelo subestima y sobrestima el porcentaje de hogares pobres multidimensionalmente en algunas áreas. El intercepto se estima en 14.6905, con un error estándar de 1.6139 y es altamente significativo (p \< 2.2e-16), dando evidencia en contra de la hipótesis nula de que el intercepto es cero.
+
+El parámetro de autocorrelación espacial $(\lambda)$ es 0.6676, sugiriendo una autocorrelación espacial positiva moderada entre municipios cercanos. Este parámetro es estadísticamente significativo (p = 2.926e-11), con un error estándar de 0.0800.
+
+El modelo se basa en 125 observaciones y estima 3 parámetros. El logaritmo de la verosimilitud es -408.1239, y la varianza residual de máxima verosimilitud es 35.971 (sigma = 5.9976). El Criterio de Información de Akaike (AIC) es 822.25, lo que indica un ajuste moderado del modelo a los datos.
+
+En general, estos resultados sugieren que existe una relación espacial significativa en la pobreza multidimensional entre municipios cercanos, y que el modelo captura parte de esta estructura espacial, con una autocorrelación espacial positiva $(\lambda=0.6676)$.
+
+#### Pronósticos
+
+```{r}
+# Obtener los residuos espaciales
+residuos_sar <- residuals(modelo_sar, type = "sresid")
+
+# Agregar los residuos espaciales al conjunto de datos
+datos_IPM$residuos_sar <- residuos_sar
+
+# Ajustar un modelo de regresión espacial
+modelo_reg_sar <- lm(Valor_tot ~ residuos_sar, data = datos_IPM) # Ajusta el modelo con los residuos espaciales y otras variables relevantes
+
+# Hacer pronósticos
+datos_IPM$pronosticos <- predict(modelo_reg_sar, datos_IPM)
+
+# Visualizar los pronósticos en un mapa
+ggplot() +
+  geom_sf(data = datos_IPM, aes(fill = pronosticos)) +scale_fill_gradientn(colours = c("yellow", "green3", "purple4"), name = "Pronósticos(%)") + 
+  theme_bw()+
+  labs(title = "Pronóstico SAR del porcentaje de hogares pobres por municipio")
+```
+
+Las áreas en amarillo indica municipios donde se pronóstica un bajo porcentaje de hogares pobres multidimensionalmente en Antioquia para el futuro, mientras que los tonos claros de verde, representan pronósticos igualmente bajos pero en comparación con otras áreas. Las áreas en morado indica municipios donde se pronóstica un alto porcentaje de hogares pobres multidimensionalmente en Antioquia.
+
+Esta visualización ayuda a los tomadores de decisiones a identificar las zonas que podrían requerir más atención o recursos para abordar la pobreza multidimensional en Antioquia.
+
+## Modelamiento CAR
+
+Para un modelo de regresión espacial con autocorrelación espacial continua (CAR), la ecuación general es similar a la del modelo SAR, pero con algunas diferencias en la forma de capturar la autocorrelación espacial. La ecuación general para un modelo CAR es:
+
+-   **Ecuación del modelo**:
+
+$$Y=\lambda DY+X\beta +ε$$
+
+-   $Y$ es un vector de variables dependientes.
+
+-   $\lambda$ es el parámetro de autocorrelación espacial.
+
+-   $D$ es una matriz de pesos espaciales que captura la relación de vecindad entre las observaciones.
+
+-   $\lambda DY$ representa la influencia de las observaciones vecinas en cada observación individual.
+
+-   $X$ es una matriz de variables independientes.
+
+-   $\beta$ es un vector de coeficientes para las variables independientes.
+
+-   $ε$ es un término de error.
+
+La diferencia principal entre W de SAR y D de CAR radica en cómo representa la relación espacial entre las observaciones: la matriz W describe directamente la fuerza de la relación de vecindad, mientras que la matriz D describe la distancia o similitud entre las observaciones que se utiliza para derivar pesos espaciales.
+
+#### Modelo con intercepto
+
+```{r, warning=FALSE, message=FALSE}
+# Ajustar modelo CAR con spautolm
+modelo_car <- spautolm(Valor_tot ~ 1, listw = pesos, data = datos_IPM, family = "CAR",)
+
+# Ver resumen del modelo
+summary(modelo_car)
+```
+
+### Pronósticos
+
+```{r}
+# Obtener los residuos espaciales
+residuos_car <- residuals(modelo_car, type = "sresid")
+
+# Agregar los residuos espaciales al conjunto de datos
+datos_IPM$residuos_car <- residuos_car
+
+# Ajustar un modelo de regresión espacial
+modelo_reg_car <- lm(Valor_tot ~ residuos_car, data = datos_IPM) # Ajusta el modelo con los residuos espaciales y otras variables relevantes
+
+# Hacer pronósticos
+datos_IPM$pronosticos_car <- predict(modelo_reg_car, datos_IPM)
+
+# Visualizar los pronósticos en un mapa
+ggplot() +
+  geom_sf(data = datos_IPM, aes(fill = pronosticos_car)) + scale_fill_gradientn(colours = c("yellow", "green3", "purple4"), name = "Pronósticos(%)") + 
+  theme_bw() +
+  labs(title = "Pronóstico CAR del porcentaje de hogares pobres por municipio")
+
+```
+
+#### Comparación con leaflet
+
+```{r}
+#| warning: false
+# Función para formatear porcentajes
+format_percent <- function(x) {
+  sprintf("%.1f%%", x)
+}
+
+# Crear una paleta de colores CAR
+pal <- colorNumeric(
+  palette = c("yellow", "green3", "purple4"),
+  domain = datos_IPM$pronosticos
+)
+
+# Crear una paleta de colores SAR
+pal <- colorNumeric(
+  palette = c("yellow", "green3", "purple4"),
+  domain = datos_IPM$pronosticos_car
+)
+
+
+# Crear el mapa
+mapa_leaflet_sar <- leaflet(datos_IPM) %>%
+  addTiles() %>%  # Añade el mapa base de OpenStreetMap
+  addPolygons(
+    fillColor = ~pal(pronosticos),
+    weight = 1,
+    opacity = 1,
+    color = "white",
+    dashArray = "",
+    fillOpacity = 0.7,
+    highlightOptions = highlightOptions(
+      weight = 5,
+      color = "#666",
+      dashArray = "",
+      fillOpacity = 0.7,
+      bringToFront = TRUE),
+    label = ~paste(nombre_mpi, ": ", format_percent(pronosticos)),
+    labelOptions = labelOptions(
+      style = list("font-weight" = "normal", padding = "3px 8px"),
+      textsize = "15px",
+      direction = "auto")
+  ) %>%
+  addLegend(pal = pal, 
+            values = ~pronosticos, 
+            opacity = 0.7, 
+            title = "Pronósticos SAR (%)",
+            position = "bottomleft")
+#mapa_leaflet_sar
+
+# Crear el mapa CAR
+mapa_leaflet <- leaflet(datos_IPM) %>%
+  addTiles() %>%  # Añade el mapa base de OpenStreetMap
+  addPolygons(
+    fillColor = ~pal(pronosticos_car),
+    weight = 1,
+    opacity = 1,
+    color = "white",
+    dashArray = "",
+    fillOpacity = 0.7,
+    highlightOptions = highlightOptions(
+      weight = 5,
+      color = "#666",
+      dashArray = "",
+      fillOpacity = 0.7,
+      bringToFront = TRUE),
+    label = ~paste(nombre_mpi, ": ", format_percent(pronosticos_car)),
+    labelOptions = labelOptions(
+      style = list("font-weight" = "normal", padding = "3px 8px"),
+      textsize = "15px",
+      direction = "auto")
+  ) %>%
+  addLegend(pal = pal, 
+            values = ~pronosticos_car, 
+            opacity = 0.7, 
+            title = "Pronósticos CAR(%)",
+            position = "bottomleft")%>%
+  addProviderTiles(providers$Stamen.Toner)
+#mapa_leaflet
+
+library(leafsync)
+
+# Sincronizar ambos mapas lado a lado
+sync(mapa_leaflet_sar, mapa_leaflet)
+
+```
+
+## Conclusión
+
+**Fuente:** Gobernación de Antioquia - Departamento Nacional de Planeación - Dirección Información Territorial.
